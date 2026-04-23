@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estoque · Painel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#f8f8f6;--surface:#fff;--border:#e8e8e4;--border2:#d0d0ca;
+    --accent:#1a1a1a;--accent2:#2563eb;--muted:#888;--muted2:#bbb;
+    --text:#1a1a1a;--sub:#555;
+    --font:'IBM Plex Sans',sans-serif;--mono:'IBM Plex Mono',monospace;
+  }
+  body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+
+  /* LOGIN */
+  .login-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px;background:var(--bg)}
+  .login-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:40px;width:100%;max-width:360px;box-shadow:0 4px 24px rgba(0,0,0,.06)}
+  .login-logo{font-size:13px;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:24px}
+  .login-box h1{font-size:22px;font-weight:600;margin-bottom:4px}
+  .login-box p{color:var(--muted);font-size:13px;margin-bottom:28px}
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+  .field input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:11px 14px;color:var(--text);font-family:var(--font);font-size:14px;outline:none;transition:border-color .2s}
+  .field input:focus{border-color:var(--accent2)}
+  .btn-login{width:100%;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:13px;font-family:var(--mono);font-size:13px;font-weight:500;cursor:pointer;letter-spacing:1px;transition:opacity .2s}
+  .btn-login:hover{opacity:.85}
+  .btn-login:disabled{opacity:.4;cursor:not-allowed}
+  .err{background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:12px;color:#dc2626;margin-bottom:16px;display:none}
+
+  /* APP */
+  .app{display:none;min-height:100vh}
+  .topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 32px;display:flex;align-items:center;justify-content:space-between;height:56px}
+  .topbar .logo{font-size:14px;font-weight:600;font-family:var(--mono);letter-spacing:-0.5px}
+  .topbar .right{display:flex;align-items:center;gap:16px}
+  .topbar .user-name{font-size:13px;color:var(--sub)}
+  .btn-sair{background:transparent;border:1px solid var(--border);border-radius:6px;padding:6px 14px;color:var(--muted);font-size:12px;font-family:var(--mono);cursor:pointer;transition:all .2s}
+  .btn-sair:hover{border-color:var(--accent);color:var(--accent)}
+
+  .hero{background:var(--surface);border-bottom:1px solid var(--border);padding:28px 32px}
+  .hero h2{font-size:20px;font-weight:600;margin-bottom:4px}
+  .hero p{color:var(--muted);font-size:13px}
+  .hero .update-time{font-family:var(--mono);font-size:11px;color:var(--muted2);margin-top:8px}
+
+  .main{padding:24px 32px}
+
+  /* STATS */
+  .stats{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+  .stat{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 18px;min-width:140px}
+  .stat .val{font-family:var(--mono);font-size:22px;font-weight:500}
+  .stat .lbl{font-size:11px;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.5px}
+
+  /* TOOLBAR */
+  .toolbar{display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap}
+  .search{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-family:var(--font);font-size:13px;outline:none;flex:1;min-width:200px;transition:border-color .2s}
+  .search:focus{border-color:var(--accent2)}
+  .filter-btn{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 14px;color:var(--muted);font-size:12px;font-family:var(--mono);cursor:pointer;transition:all .2s;white-space:nowrap}
+  .filter-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn-export{background:transparent;border:1px solid var(--border);border-radius:6px;padding:8px 14px;color:var(--muted);font-size:12px;font-family:var(--mono);cursor:pointer;transition:all .2s}
+  .btn-export:hover{border-color:var(--accent2);color:var(--accent2)}
+
+  /* TABLE */
+  .table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  thead th{background:var(--bg);padding:11px 16px;text-align:left;font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap;font-weight:500}
+  tbody tr{border-bottom:1px solid var(--border);transition:background .1s}
+  tbody tr:last-child{border-bottom:none}
+  tbody tr:hover{background:#f9f9f7}
+  tbody td{padding:12px 16px}
+  .price{font-family:var(--mono);font-weight:500;color:var(--accent2);font-size:14px}
+  .qty{font-family:var(--mono);color:var(--sub)}
+  .desc{font-weight:400}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-family:var(--mono);font-size:10px;font-weight:500}
+  .badge.m{background:#fff4ed;color:#c2410c;border:1px solid #fed7aa}
+  .badge.n{background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe}
+
+  .empty{text-align:center;padding:60px;color:var(--muted);font-size:14px}
+  .loading{text-align:center;padding:60px;color:var(--muted);font-family:var(--mono);font-size:12px}
+
+  .atualizado{font-size:11px;color:var(--muted2);font-family:var(--mono)}
+
+  /* Paginação */
+  .pagination{display:flex;align-items:center;justify-content:space-between;margin-top:16px;font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .pg-btns{display:flex;gap:6px}
+  .pg-btn{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--sub);transition:all .2s}
+  .pg-btn:hover{border-color:var(--accent2);color:var(--accent2)}
+  .pg-btn:disabled{opacity:.4;cursor:not-allowed}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div class="login-wrap" id="login-wrap">
+  <div class="login-box">
+    <div class="login-logo">Painel de Estoque</div>
+    <h1>Bem-vindo</h1>
+    <p>Entre com suas credenciais para acessar o catálogo</p>
+    <div class="err" id="login-err"></div>
+    <div class="field"><label>Email</label><input type="email" id="login-email" placeholder="seu@email.com"></div>
+    <div class="field"><label>Senha</label><input type="password" id="login-senha" placeholder="••••••••" onkeydown="if(event.key==='Enter')fazerLogin()"></div>
+    <button class="btn-login" onclick="fazerLogin()" id="btn-login">ACESSAR</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app" id="app">
+  <div class="topbar">
+    <div class="logo">PAINEL · ESTOQUE</div>
+    <div class="right">
+      <span class="user-name" id="user-nome"></span>
+      <button class="btn-sair" onclick="sair()">Sair</button>
+    </div>
+  </div>
+  <div class="hero">
+    <h2>Catálogo de Produtos</h2>
+    <p>Consulte disponibilidade e preços atualizados</p>
+    <div class="update-time" id="update-time"></div>
+  </div>
+  <div class="main">
+    <div class="stats" id="stats"></div>
+    <div class="toolbar">
+      <input class="search" type="text" placeholder="Buscar por descrição..." oninput="filtrar()">
+      <button class="filter-btn active" onclick="setFiltro('todos',this)">Todos</button>
+      <button class="filter-btn" onclick="setFiltro('disp',this)">Em estoque</button>
+      <button class="btn-export" onclick="exportar()">⬇ Exportar</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Descrição</th>
+            <th>Disponível</th>
+            <th>Preço unitário</th>
+            <th>Atualizado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="pagination" style="display:none">
+      <span id="pg-info"></span>
+      <div class="pg-btns">
+        <button class="pg-btn" id="btn-ant" onclick="mudarPagina(-1)">← Anterior</button>
+        <button class="pg-btn" id="btn-prox" onclick="mudarPagina(1)">Próxima →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPA_URL = 'https://rhkmvwybtosfqmbpocpn.supabase.co';
+const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoa212d3lidG9zZnFtYnBvY3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5MDc1NjksImV4cCI6MjA5MjQ4MzU2OX0.smpRRL4UV1BuQjU-IU2P8KLDpJQUNMinoWAbWBOzby8';
+
+const { createClient } = supabase;
+const sb = createClient(SUPA_URL, SUPA_ANON);
+
+const fmt = v => 'R$ ' + parseFloat(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+let todosOsProdutos = [];
+let produtosFiltrados = [];
+let filtroAtivo = 'todos';
+let paginaAtual = 0;
+const POR_PAGINA = 50;
+
+async function fazerLogin(){
+  const email = document.getElementById('login-email').value;
+  const senha = document.getElementById('login-senha').value;
+  const btn = document.getElementById('btn-login');
+  const err = document.getElementById('login-err');
+  err.style.display = 'none';
+  btn.disabled = true; btn.textContent = 'ENTRANDO...';
+  const {error} = await sb.auth.signInWithPassword({email, password: senha});
+  if(error){
+    err.textContent = 'Email ou senha inválidos.';
+    err.style.display = 'block';
+    btn.disabled = false; btn.textContent = 'ACESSAR';
+  }
+}
+
+async function sair(){
+  await sb.auth.signOut();
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('login-wrap').style.display = 'flex';
+  todosOsProdutos = [];
+}
+
+sb.auth.onAuthStateChange(async (event, session) => {
+  if(session){
+    await mostrarApp(session.user);
+  }
+});
+
+async function mostrarApp(user){
+  document.getElementById('login-wrap').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+
+  // Busca dados do cliente
+  const {data: cliente} = await sb.from('clientes').select('id,nome').eq('user_id', user.id).single();
+  if(!cliente){ await sair(); return; }
+
+  document.getElementById('user-nome').textContent = cliente.nome;
+
+  // Carrega preços
+  document.getElementById('tbody').innerHTML = '<tr><td colspan="4" class="loading">carregando produtos...</td></tr>';
+  const {data: precos} = await sb.from('precos_cliente')
+    .select('descricao,quantidade,preco_final,monofasico,atualizado_em')
+    .eq('cliente_id', cliente.id)
+    .order('descricao');
+
+  todosOsProdutos = precos || [];
+
+  // Mostra stats
+  const total = todosOsProdutos.length;
+  const disp = todosOsProdutos.filter(p => p.quantidade > 0).length;
+  const atualizado = todosOsProdutos[0]?.atualizado_em;
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="val">${total}</div><div class="lbl">Total itens</div></div>
+    <div class="stat"><div class="val" style="color:#16a34a">${disp}</div><div class="lbl">Em estoque</div></div>
+    <div class="stat"><div class="val" style="color:#2563eb">${fmt(todosOsProdutos.reduce((a,p)=>a+(p.quantidade*p.preco_final),0))}</div><div class="lbl">Valor total</div></div>
+  `;
+
+  if(atualizado){
+    document.getElementById('update-time').textContent = 'Última atualização: ' + new Date(atualizado).toLocaleString('pt-BR');
+  }
+
+  filtrar();
+}
+
+function filtrar(){
+  const busca = document.querySelector('.search').value.toLowerCase();
+  produtosFiltrados = todosOsProdutos.filter(p => {
+    const matchBusca = !busca || (p.descricao||'').toLowerCase().includes(busca);
+    const matchFiltro = filtroAtivo === 'todos' || (filtroAtivo === 'disp' && p.quantidade > 0);
+    return matchBusca && matchFiltro;
+  });
+  paginaAtual = 0;
+  renderTabela();
+}
+
+function setFiltro(f, btn){
+  filtroAtivo = f;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  filtrar();
+}
+
+function mudarPagina(dir){
+  paginaAtual += dir;
+  renderTabela();
+}
+
+function renderTabela(){
+  const inicio = paginaAtual * POR_PAGINA;
+  const pagina = produtosFiltrados.slice(inicio, inicio + POR_PAGINA);
+  const total = produtosFiltrados.length;
+  const totalPag = Math.ceil(total / POR_PAGINA);
+
+  const tbody = document.getElementById('tbody');
+  if(!pagina.length){
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">nenhum produto encontrado</td></tr>';
+    document.getElementById('pagination').style.display = 'none';
+    return;
+  }
+
+  tbody.innerHTML = pagina.map(p => `
+    <tr>
+      <td class="desc">${p.descricao||'—'}</td>
+      <td class="qty">${parseFloat(p.quantidade).toLocaleString('pt-BR')} un.</td>
+      <td class="price">${fmt(p.preco_final)}</td>
+      <td class="atualizado">${new Date(p.atualizado_em).toLocaleDateString('pt-BR')}</td>
+    </tr>
+  `).join('');
+
+  // Paginação
+  if(total > POR_PAGINA){
+    document.getElementById('pagination').style.display = 'flex';
+    document.getElementById('pg-info').textContent = `${inicio+1}–${Math.min(inicio+POR_PAGINA,total)} de ${total} itens`;
+    document.getElementById('btn-ant').disabled = paginaAtual === 0;
+    document.getElementById('btn-prox').disabled = paginaAtual >= totalPag-1;
+  } else {
+    document.getElementById('pagination').style.display = 'none';
+  }
+}
+
+function exportar(){
+  const rows = [['Descrição','Quantidade','Preço Unitário']];
+  produtosFiltrados.forEach(p => {
+    rows.push([p.descricao||'', parseFloat(p.quantidade), parseFloat(p.preco_final)]);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{wch:40},{wch:12},{wch:16}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Estoque');
+  XLSX.writeFile(wb, 'catalogo_estoque.xlsx');
+}
+</script>
+</body>
+</html>

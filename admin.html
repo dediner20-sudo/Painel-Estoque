@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin · Painel Estoque</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0f0f0f;--surface:#1a1a1a;--surface2:#222;--border:#2e2e2e;
+    --accent:#c8ff00;--accent2:#00c8ff;--danger:#ff4444;
+    --text:#e8e8e8;--muted:#666;
+    --font:'IBM Plex Sans',sans-serif;--mono:'IBM Plex Mono',monospace;
+  }
+  body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh}
+
+  /* LOGIN */
+  .login-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+  .login-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:40px;width:100%;max-width:380px}
+  .login-box h1{font-size:20px;font-weight:600;margin-bottom:4px}
+  .login-box h1 span{color:var(--accent)}
+  .login-box p{color:var(--muted);font-size:13px;margin-bottom:28px;font-family:var(--mono)}
+  .field{margin-bottom:16px}
+  .field label{display:block;font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+  .field input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:10px 12px;color:var(--text);font-family:var(--font);font-size:14px;outline:none;transition:border-color .2s}
+  .field input:focus{border-color:var(--accent)}
+  .btn{width:100%;background:var(--accent);color:#000;border:none;border-radius:8px;padding:12px;font-family:var(--mono);font-size:13px;font-weight:500;cursor:pointer;letter-spacing:1px;transition:opacity .2s}
+  .btn:hover{opacity:.85}
+  .btn:disabled{opacity:.3;cursor:not-allowed}
+  .err{background:rgba(255,68,68,.1);border:1px solid rgba(255,68,68,.3);border-radius:6px;padding:10px 12px;font-size:12px;color:#ff6b6b;font-family:var(--mono);margin-bottom:16px;display:none}
+
+  /* APP */
+  .app{display:none}
+  .topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:52px}
+  .topbar .logo{font-size:15px;font-weight:600}
+  .topbar .logo span{color:var(--accent)}
+  .topbar .right{display:flex;align-items:center;gap:16px}
+  .topbar .badge-admin{background:rgba(200,255,0,.1);color:var(--accent);font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:4px;letter-spacing:1px}
+  .btn-sm{background:transparent;border:1px solid var(--border);border-radius:6px;padding:6px 12px;color:var(--muted);font-size:12px;font-family:var(--mono);cursor:pointer;transition:all .2s}
+  .btn-sm:hover{border-color:var(--accent);color:var(--accent)}
+
+  .main{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 52px)}
+  .sidebar{background:var(--surface);border-right:1px solid var(--border);padding:20px 0}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:10px 20px;cursor:pointer;font-size:13px;color:var(--muted);transition:all .2s;border-left:2px solid transparent}
+  .nav-item:hover{color:var(--text);background:var(--surface2)}
+  .nav-item.active{color:var(--accent);border-left-color:var(--accent);background:rgba(200,255,0,.04)}
+  .nav-icon{font-size:16px;width:20px;text-align:center}
+
+  .content{padding:28px;overflow:auto}
+  .page{display:none}
+  .page.active{display:block}
+  .page-title{font-size:18px;font-weight:600;margin-bottom:4px}
+  .page-sub{color:var(--muted);font-size:12px;font-family:var(--mono);margin-bottom:24px}
+
+  /* CARDS */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px}
+  .card .val{font-family:var(--mono);font-size:24px;font-weight:500;color:var(--accent)}
+  .card .lbl{font-size:11px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+
+  /* UPLOAD */
+  .upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+  .upload-zone{background:var(--surface);border:2px dashed var(--border);border-radius:8px;padding:24px;text-align:center;cursor:pointer;transition:all .2s;position:relative}
+  .upload-zone:hover{border-color:var(--accent)}
+  .upload-zone.ok{border-color:var(--accent);border-style:solid}
+  .upload-zone input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+  .upload-zone .uz-icon{font-size:28px;margin-bottom:8px}
+  .upload-zone .uz-label{font-size:13px;font-family:var(--mono);color:var(--muted)}
+  .upload-zone.ok .uz-label{color:var(--accent)}
+
+  .config-row{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+  .config-box{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px 16px;flex:1;min-width:140px}
+  .config-box label{display:block;font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+  .config-box input{background:transparent;border:none;color:var(--accent);font-family:var(--mono);font-size:20px;font-weight:500;width:100%;outline:none}
+
+  .btn-primary{background:var(--accent);color:#000;border:none;border-radius:8px;padding:12px 24px;font-family:var(--mono);font-size:13px;font-weight:500;cursor:pointer;letter-spacing:1px;transition:opacity .2s}
+  .btn-primary:hover{opacity:.85}
+  .btn-primary:disabled{opacity:.3;cursor:not-allowed}
+  .btn-danger{background:transparent;border:1px solid var(--danger);color:var(--danger);border-radius:6px;padding:6px 12px;font-size:12px;font-family:var(--mono);cursor:pointer}
+
+  /* TABLE */
+  .table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:auto;max-height:400px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead th{position:sticky;top:0;background:var(--surface2);padding:10px 12px;text-align:left;font-family:var(--mono);font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);border-bottom:1px solid var(--border);white-space:nowrap}
+  tbody tr{border-bottom:1px solid #1e1e1e;transition:background .1s}
+  tbody tr:hover{background:#1e1e1e}
+  tbody td{padding:9px 12px;white-space:nowrap}
+  .mono-f{font-family:var(--mono)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:4px;font-family:var(--mono);font-size:10px;font-weight:500}
+  .badge.m{background:rgba(255,107,53,.12);color:#ff6b35}
+  .badge.n{background:rgba(167,139,250,.12);color:#a78bfa}
+  .badge.ok{background:rgba(200,255,0,.1);color:var(--accent)}
+  .badge.off{background:rgba(255,68,68,.1);color:var(--danger)}
+
+  /* CLIENTES */
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+  .form-field{display:flex;flex-direction:column;gap:6px}
+  .form-field label{font-size:11px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:1px}
+  .form-field input{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:9px 12px;color:var(--text);font-family:var(--font);font-size:13px;outline:none;transition:border-color .2s}
+  .form-field input:focus{border-color:var(--accent)}
+
+  .section-box{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px;margin-bottom:16px}
+  .section-box h3{font-size:13px;font-weight:500;margin-bottom:16px;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 20px;font-size:13px;font-family:var(--mono);transition:all .3s;opacity:0;transform:translateY(10px);pointer-events:none;z-index:999}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.success{border-color:var(--accent);color:var(--accent)}
+  .toast.error{border-color:var(--danger);color:var(--danger)}
+
+  .progress{height:3px;background:var(--border);border-radius:2px;margin:12px 0;overflow:hidden;display:none}
+  .progress-bar{height:100%;background:var(--accent);width:0%;transition:width .3s;border-radius:2px}
+
+  .empty{text-align:center;padding:40px;color:var(--muted);font-family:var(--mono);font-size:13px}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div class="login-wrap" id="login-wrap">
+  <div class="login-box">
+    <h1>Painel <span>Admin</span></h1>
+    <p>acesso restrito · gestão de estoque</p>
+    <div class="err" id="login-err"></div>
+    <div class="field"><label>Email</label><input type="email" id="login-email" placeholder="admin@empresa.com"></div>
+    <div class="field"><label>Senha</label><input type="password" id="login-senha" placeholder="••••••••" onkeydown="if(event.key==='Enter')fazerLogin()"></div>
+    <button class="btn" onclick="fazerLogin()" id="btn-login">ENTRAR</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app" id="app">
+  <div class="topbar">
+    <div class="logo">Painel <span>Estoque</span></div>
+    <div class="right">
+      <span class="badge-admin">ADMIN</span>
+      <button class="btn-sm" onclick="sair()">Sair</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="sidebar">
+      <div class="nav-item active" onclick="navTo('upload')"><span class="nav-icon">⬆</span> Upload Estoque</div>
+      <div class="nav-item" onclick="navTo('clientes')"><span class="nav-icon">👥</span> Clientes</div>
+      <div class="nav-item" onclick="navTo('precos')"><span class="nav-icon">💰</span> Preços Gerados</div>
+    </div>
+    <div class="content">
+
+      <!-- PAGE: UPLOAD -->
+      <div class="page active" id="page-upload">
+        <div class="page-title">Upload de Estoque</div>
+        <div class="page-sub">faça upload das planilhas para atualizar os preços de todos os clientes</div>
+
+        <div class="upload-grid">
+          <div class="upload-zone" id="zone-mono">
+            <input type="file" accept=".csv,.xlsx,.xls,.txt" onchange="loadMono(event)">
+            <div class="uz-icon">📋</div>
+            <div class="uz-label" id="lbl-mono">Planilha de Monofásicos</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px">coluna "Referência"</div>
+          </div>
+          <div class="upload-zone" id="zone-est">
+            <input type="file" accept=".csv,.xlsx,.xls,.txt" onchange="loadEstoque(event)">
+            <div class="uz-icon">📦</div>
+            <div class="uz-label" id="lbl-est">Planilha de Estoque</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:4px">coluna CodigoReferenciaProduto</div>
+          </div>
+        </div>
+
+        <div class="progress" id="progress-bar"><div class="progress-bar" id="prog"></div></div>
+
+        <button class="btn-primary" id="btn-processar" onclick="processarTudo()" disabled>
+          PROCESSAR E PUBLICAR PREÇOS
+        </button>
+
+        <div id="preview-area" style="margin-top:20px;display:none">
+          <div style="font-size:12px;color:var(--muted);font-family:var(--mono);margin-bottom:10px">PRÉVIA DOS DADOS</div>
+          <div class="cards" id="preview-cards"></div>
+          <div class="table-wrap"><table><thead><tr><th>Referência</th><th>Descrição</th><th>Tipo</th><th>Qtde</th><th>Custo</th></tr></thead><tbody id="preview-tbody"></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- PAGE: CLIENTES -->
+      <div class="page" id="page-clientes">
+        <div class="page-title">Clientes</div>
+        <div class="page-sub">gerencie os acessos e margens de cada cliente</div>
+
+        <div class="section-box">
+          <h3>Novo Cliente</h3>
+          <div class="form-grid">
+            <div class="form-field"><label>Nome</label><input type="text" id="c-nome" placeholder="Distribuidora XYZ"></div>
+            <div class="form-field"><label>Email (login)</label><input type="email" id="c-email" placeholder="cliente@empresa.com"></div>
+            <div class="form-field"><label>Senha</label><input type="password" id="c-senha" placeholder="senha do cliente"></div>
+            <div class="form-field"><label>% Operacional</label><input type="number" id="c-op" value="8" step="0.1" min="0" max="100"></div>
+            <div class="form-field"><label>% Margem Lucro</label><input type="number" id="c-mg" value="10" step="0.1" min="0" max="100"></div>
+            <div class="form-field"><label>% Imposto (não mono)</label><input type="number" id="c-imp" value="10" step="0.1" min="0" max="100"></div>
+          </div>
+          <button class="btn-primary" onclick="criarCliente()" id="btn-criar">CRIAR CLIENTE</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Nome</th><th>Email</th><th>Op%</th><th>Mg%</th><th>Imp%</th><th>Status</th><th>Ações</th></tr></thead>
+            <tbody id="clientes-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PAGE: PRECOS -->
+      <div class="page" id="page-precos">
+        <div class="page-title">Preços Gerados</div>
+        <div class="page-sub">visualize os preços publicados por cliente</div>
+        <div style="margin-bottom:16px;display:flex;gap:10px;align-items:center">
+          <select id="sel-cliente" onchange="carregarPrecos()" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 12px;color:var(--text);font-family:var(--mono);font-size:12px;outline:none">
+            <option value="">Selecione um cliente...</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Descrição</th><th>Tipo</th><th>Qtde</th><th>Preço Final</th><th>Atualizado</th></tr></thead>
+            <tbody id="precos-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPA_URL = 'https://rhkmvwybtosfqmbpocpn.supabase.co';
+const SUPA_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJoa212d3lidG9zZnFtYnBvY3BuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5MDc1NjksImV4cCI6MjA5MjQ4MzU2OX0.smpRRL4UV1BuQjU-IU2P8KLDpJQUNMinoWAbWBOzby8';
+
+const { createClient } = supabase;
+const sb = createClient(SUPA_URL, SUPA_ANON);
+
+let monoRefs = new Set();
+let estoqueRows = [];
+let clientesData = [];
+
+// ---- UTILS ----
+const trim = s => String(s||'').trim();
+const fmt = v => 'R$ ' + parseFloat(v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function showToast(msg, type='success'){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(()=>t.className='toast',3000);
+}
+
+function setProgress(pct){
+  const bar = document.getElementById('prog');
+  const wrap = document.getElementById('progress-bar');
+  wrap.style.display = 'block';
+  bar.style.width = pct + '%';
+  if(pct >= 100) setTimeout(()=>wrap.style.display='none', 800);
+}
+
+// ---- AUTH ----
+async function fazerLogin(){
+  const email = document.getElementById('login-email').value;
+  const senha = document.getElementById('login-senha').value;
+  const btn = document.getElementById('btn-login');
+  const err = document.getElementById('login-err');
+  err.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'ENTRANDO...';
+  const {error} = await sb.auth.signInWithPassword({email, password: senha});
+  if(error){
+    err.textContent = 'Email ou senha inválidos.';
+    err.style.display = 'block';
+    btn.disabled = false;
+    btn.textContent = 'ENTRAR';
+  } else {
+    mostrarApp();
+  }
+}
+
+async function sair(){
+  await sb.auth.signOut();
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('login-wrap').style.display = 'flex';
+}
+
+async function mostrarApp(){
+  document.getElementById('login-wrap').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  await carregarClientes();
+}
+
+sb.auth.onAuthStateChange((event, session)=>{
+  if(session) mostrarApp();
+});
+
+// ---- NAV ----
+function navTo(page){
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  document.getElementById('page-'+page).classList.add('active');
+  if(page==='clientes') carregarClientes();
+  if(page==='precos') carregarSelectClientes();
+}
+
+// ---- UPLOAD ----
+function parseFile(file, cb){
+  const reader = new FileReader();
+  reader.onload = e => {
+    const data = new Uint8Array(e.target.result);
+    const wb = XLSX.read(data,{type:'array'});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    cb(XLSX.utils.sheet_to_json(ws,{defval:''}));
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function loadMono(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  parseFile(file, rows => {
+    monoRefs = new Set();
+    rows.forEach(r => {
+      const ref = trim(r['Referência']||r['Referencia']||r['referencia']||r['REFERENCIA']||'');
+      if(ref) monoRefs.add(ref);
+    });
+    document.getElementById('lbl-mono').textContent = `✓ ${file.name} (${monoRefs.size} refs)`;
+    document.getElementById('zone-mono').classList.add('ok');
+    checkReady();
+  });
+}
+
+function loadEstoque(event){
+  const file = event.target.files[0];
+  if(!file) return;
+  parseFile(file, rows => {
+    estoqueRows = rows;
+    document.getElementById('lbl-est').textContent = `✓ ${file.name} (${rows.length} itens)`;
+    document.getElementById('zone-est').classList.add('ok');
+    mostrarPreview();
+    checkReady();
+  });
+}
+
+function checkReady(){
+  document.getElementById('btn-processar').disabled = !(monoRefs.size > 0 && estoqueRows.length > 0);
+}
+
+function mostrarPreview(){
+  const produtos = estoqueRows.map(r => ({
+    ref: trim(r['CodigoReferenciaProduto']||''),
+    desc: trim(r['Produto_Descricao']||r['Discriminacao']||r['Discriminação']||''),
+    custo: parseFloat(String(r['ValorCustoMedio']||0).replace(',','.'))||0,
+    qtde: parseFloat(String(r['QtdeSaldo']||r['Qtde']||0).replace(',','.'))||0,
+  })).filter(p => p.ref);
+
+  const monos = produtos.filter(p => monoRefs.has(p.ref)).length;
+  const nons = produtos.length - monos;
+
+  document.getElementById('preview-cards').innerHTML = `
+    <div class="card"><div class="val">${produtos.length}</div><div class="lbl">Total produtos</div></div>
+    <div class="card"><div class="val" style="color:#ff6b35">${monos}</div><div class="lbl">Monofásicos</div></div>
+    <div class="card"><div class="val" style="color:#a78bfa">${nons}</div><div class="lbl">Não monofásicos</div></div>
+  `;
+
+  document.getElementById('preview-tbody').innerHTML = produtos.slice(0,50).map(p => `
+    <tr>
+      <td class="mono-f" style="color:var(--muted);font-size:11px">${p.ref}</td>
+      <td>${p.desc||'—'}</td>
+      <td><span class="badge ${monoRefs.has(p.ref)?'m':'n'}">${monoRefs.has(p.ref)?'MONO':'NÃO MONO'}</span></td>
+      <td class="mono-f">${p.qtde.toLocaleString('pt-BR')}</td>
+      <td class="mono-f" style="color:var(--muted)">${p.custo>0?fmt(p.custo):'—'}</td>
+    </tr>
+  `).join('');
+
+  document.getElementById('preview-area').style.display = 'block';
+}
+
+async function processarTudo(){
+  const btn = document.getElementById('btn-processar');
+  btn.disabled = true;
+  btn.textContent = 'PROCESSANDO...';
+  setProgress(10);
+
+  try {
+    // 1. Salva monofásicos
+    const monoArr = [...monoRefs].map(r => ({referencia: r}));
+    await sb.from('monofasicos').delete().neq('id','00000000-0000-0000-0000-000000000000');
+    setProgress(20);
+    if(monoArr.length > 0){
+      for(let i=0;i<monoArr.length;i+=500){
+        await sb.from('monofasicos').upsert(monoArr.slice(i,i+500), {onConflict:'referencia'});
+      }
+    }
+    setProgress(40);
+
+    // 2. Salva estoque
+    const estArr = estoqueRows.map(r => ({
+      referencia: trim(r['CodigoReferenciaProduto']||''),
+      descricao: trim(r['Produto_Descricao']||r['Discriminacao']||r['Discriminação']||''),
+      quantidade: parseFloat(String(r['QtdeSaldo']||r['Qtde']||0).replace(',','.'))||0,
+      custo: parseFloat(String(r['ValorCustoMedio']||0).replace(',','.'))||0,
+      monofasico: false,
+    })).filter(r => r.referencia);
+
+    // Marca monofásicos
+    estArr.forEach(r => { r.monofasico = monoRefs.has(r.referencia); });
+
+    await sb.from('estoque').delete().neq('id','00000000-0000-0000-0000-000000000000');
+    setProgress(55);
+    for(let i=0;i<estArr.length;i+=500){
+      await sb.from('estoque').insert(estArr.slice(i,i+500));
+    }
+    setProgress(70);
+
+    // 3. Recalcula preços para cada cliente
+    const {data: clientes} = await sb.from('clientes').select('id,nome,margem_operacional,margem_lucro,margem_imposto').eq('ativo',true);
+    const total = (clientes||[]).length;
+    setProgress(75);
+
+    for(let ci=0; ci<total; ci++){
+      const cl = clientes[ci];
+      const op = cl.margem_operacional/100;
+      const mg = cl.margem_lucro/100;
+      const imp = cl.margem_imposto/100;
+
+      const precosArr = estArr
+        .filter(p => p.quantidade > 0 && p.custo > 0)
+        .map(p => ({
+          cliente_id: cl.id,
+          referencia: p.referencia,
+          descricao: p.descricao,
+          quantidade: p.quantidade,
+          monofasico: p.monofasico,
+          preco_final: p.monofasico
+            ? p.custo / (1-op) / (1-mg)
+            : p.custo / (1-op) / (1-mg) / (1-imp),
+        }));
+
+      await sb.from('precos_cliente').delete().eq('cliente_id', cl.id);
+      for(let i=0;i<precosArr.length;i+=500){
+        await sb.from('precos_cliente').insert(precosArr.slice(i,i+500));
+      }
+      setProgress(75 + Math.round(25*(ci+1)/total));
+    }
+
+    setProgress(100);
+    showToast(`✓ Estoque publicado para ${total} cliente(s)!`, 'success');
+  } catch(e){
+    showToast('Erro: ' + e.message, 'error');
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'PROCESSAR E PUBLICAR PREÇOS';
+}
+
+// ---- CLIENTES ----
+async function carregarClientes(){
+  const {data} = await sb.from('clientes').select('*').order('nome');
+  clientesData = data || [];
+  const tbody = document.getElementById('clientes-tbody');
+  if(!clientesData.length){
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">nenhum cliente cadastrado</td></tr>';
+    return;
+  }
+  tbody.innerHTML = clientesData.map(c => `
+    <tr>
+      <td>${c.nome}</td>
+      <td class="mono-f" style="font-size:11px;color:var(--muted)">${c.email}</td>
+      <td class="mono-f">${c.margem_operacional}%</td>
+      <td class="mono-f">${c.margem_lucro}%</td>
+      <td class="mono-f">${c.margem_imposto}%</td>
+      <td><span class="badge ${c.ativo?'ok':'off'}">${c.ativo?'ATIVO':'INATIVO'}</span></td>
+      <td><button class="btn-danger" onclick="deletarCliente('${c.id}')">Remover</button></td>
+    </tr>
+  `).join('');
+}
+
+async function criarCliente(){
+  const nome = document.getElementById('c-nome').value.trim();
+  const email = document.getElementById('c-email').value.trim();
+  const senha = document.getElementById('c-senha').value;
+  const op = parseFloat(document.getElementById('c-op').value)||8;
+  const mg = parseFloat(document.getElementById('c-mg').value)||10;
+  const imp = parseFloat(document.getElementById('c-imp').value)||10;
+
+  if(!nome||!email||!senha){ showToast('Preencha todos os campos','error'); return; }
+
+  const btn = document.getElementById('btn-criar');
+  btn.disabled = true; btn.textContent = 'CRIANDO...';
+
+  // Cria usuário no auth via admin (signup sem confirmar email)
+  const {data: authData, error: authErr} = await sb.auth.signUp({
+    email, password: senha,
+    options: { emailRedirectTo: null }
+  });
+
+  if(authErr){ showToast('Erro: '+authErr.message,'error'); btn.disabled=false; btn.textContent='CRIAR CLIENTE'; return; }
+
+  // Insere na tabela clientes
+  const {error} = await sb.from('clientes').insert({
+    user_id: authData.user.id,
+    nome, email,
+    margem_operacional: op,
+    margem_lucro: mg,
+    margem_imposto: imp,
+  });
+
+  if(error){ showToast('Erro ao salvar: '+error.message,'error'); }
+  else {
+    showToast(`✓ Cliente ${nome} criado!`,'success');
+    document.getElementById('c-nome').value='';
+    document.getElementById('c-email').value='';
+    document.getElementById('c-senha').value='';
+    await carregarClientes();
+  }
+  btn.disabled=false; btn.textContent='CRIAR CLIENTE';
+}
+
+async function deletarCliente(id){
+  if(!confirm('Remover este cliente?')) return;
+  await sb.from('clientes').delete().eq('id', id);
+  showToast('Cliente removido','success');
+  await carregarClientes();
+}
+
+// ---- PREÇOS ----
+async function carregarSelectClientes(){
+  const {data} = await sb.from('clientes').select('id,nome').order('nome');
+  const sel = document.getElementById('sel-cliente');
+  sel.innerHTML = '<option value="">Selecione um cliente...</option>' +
+    (data||[]).map(c=>`<option value="${c.id}">${c.nome}</option>`).join('');
+}
+
+async function carregarPrecos(){
+  const id = document.getElementById('sel-cliente').value;
+  const tbody = document.getElementById('precos-tbody');
+  if(!id){ tbody.innerHTML=''; return; }
+  const {data} = await sb.from('precos_cliente').select('*').eq('cliente_id',id).order('descricao');
+  if(!data||!data.length){
+    tbody.innerHTML='<tr><td colspan="5" class="empty">nenhum preço gerado ainda</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map(p=>`
+    <tr>
+      <td>${p.descricao||'—'}</td>
+      <td><span class="badge ${p.monofasico?'m':'n'}">${p.monofasico?'MONO':'NÃO MONO'}</span></td>
+      <td class="mono-f">${parseFloat(p.quantidade).toLocaleString('pt-BR')}</td>
+      <td class="mono-f" style="color:var(--accent)">${fmt(p.preco_final)}</td>
+      <td class="mono-f" style="color:var(--muted);font-size:11px">${new Date(p.atualizado_em).toLocaleString('pt-BR')}</td>
+    </tr>
+  `).join('');
+}
+</script>
+</body>
+</html>
